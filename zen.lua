@@ -27,8 +27,12 @@ end
 -- The placeholder's program draws a centered note and redraws it when the
 -- pane is resized. sh runs a trap only once the command it waits on returns,
 -- so it waits with "sleep & wait", which returns at once on a signal.
+--
+-- A watcher runs "rex wait" on the zen pane. It returns when the zen pane's
+-- program exits or the pane closes, and then the placeholder exits, so Rex
+-- closes it. Without rex on PATH, the placeholder stays until zen toggles.
 M.SCRIPT = [[
-title=$1 hint=$2 c_title=$3 c_text=$4 c_hint=$5
+title=$1 hint=$2 owner=$3 c_title=$4 c_text=$5 c_hint=$6
 line() {
   col=$(( (cols - ${#2}) / 2 + 1 )); [ "$col" -lt 1 ] && col=1
   printf '\033[%d;%dH\033[%sm%s\033[0m' "$1" "$col" "$3" "$2"
@@ -44,6 +48,9 @@ draw() {
 trap draw WINCH
 trap 'exit 0' HUP TERM
 draw
+if command -v rex >/dev/null 2>&1; then
+  (rex wait "$owner" >/dev/null 2>&1; kill -TERM $$) &
+fi
 while :; do sleep 3600 & wait $!; kill $! 2>/dev/null; done
 ]]
 
@@ -94,6 +101,7 @@ local function float(ctx, opts)
           "zen",
           title,
           opts.hint,
+          ctx.block_id,
           M.sgr(opts.colors.title),
           M.sgr(opts.colors.text),
           M.sgr(opts.colors.hint),

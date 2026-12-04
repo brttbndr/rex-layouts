@@ -106,17 +106,17 @@ describe("zen", function()
     assert.is_nil(fake:run("layout_zen", "p1"))
   end)
 
-  it("names the floating pane and passes the colors to the placeholder", function()
+  it("passes the title, colors, and zen pane to the placeholder", function()
     local fake = setup(stack, { zen = { hint = "press alt+f", colors = { title = "#ff0000" } } })
     fake.titles.p2 = "htop ~"
     fake:run("layout_zen", "p2")
     local split = split_args(fake)
     local cmd = split.layout.options.command
     assert.same(
-      { "/bin/sh", "-c", zen.SCRIPT, "zen", "htop ~", "press alt+f" },
-      { unpack(cmd, 1, 6) }
+      { "/bin/sh", "-c", zen.SCRIPT, "zen", "htop ~", "press alt+f", "p2" },
+      { unpack(cmd, 1, 7) }
     )
-    assert.same({ "38;2;255;0;0", "38;2;248;248;242", "38;2;98;114;164" }, { unpack(cmd, 7, 9) })
+    assert.same({ "38;2;255;0;0", "38;2;248;248;242", "38;2;98;114;164" }, { unpack(cmd, 8, 10) })
     assert.is_false(split.layout.options.login)
   end)
 
