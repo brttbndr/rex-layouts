@@ -59,4 +59,20 @@ case("zen leaves a placeholder", placeholder ~= nil, tostring(placeholder))
 zen.toggle({ session_id = rex.session_id, block_id = order[2] }, layouts.options.zen)
 case("zen puts the pane back", show(tiled()) == before, show(tiled()))
 
+-- A zen pane whose program exits takes its placeholder with it.
+local short = assert(rex.session.new_split({
+  anchor_id = order[1],
+  direction = "horizontal",
+  side = "after",
+  layout = rex.layout.block({
+    flavor = "com.superlogical.terminal.shell",
+    options = { shell = "none", login = false, command = { "/bin/sh", "-c", "sleep 2" } },
+  }),
+}))
+local short_id = short.block_ids[1]
+zen.toggle({ session_id = rex.session_id, block_id = short_id }, layouts.options.zen)
+rex.sleep(4)
+local panes = tree.panes(tiled())
+case("zen placeholder closes when the pane exits", #panes == #order, #panes .. " panes")
+
 return cases
