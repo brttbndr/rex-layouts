@@ -1,0 +1,6 @@
+# Selene standard library for Rex's Lua API: Lua 5.1 plus the rex global.
+base: lua51
+name: rex
+globals:
+  rex:
+    any: true

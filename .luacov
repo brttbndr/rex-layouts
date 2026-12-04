@@ -1,0 +1,6 @@
+-- Coverage for the module's own files; luacov matches names without ".lua".
+return {
+  include = { "^init$", "^tree$", "^layouts$", "^zen$", "^call$" },
+  statsfile = "luacov.stats.out",
+  reportfile = "luacov.report.out",
+}

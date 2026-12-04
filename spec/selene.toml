@@ -1,0 +1,7 @@
+std = "lua51+busted"
+
+# busted's assert is a table of checks (assert.equal, assert.same, ...), but
+# selene's Lua 5.1 library defines assert as a function and won't let
+# busted.yml replace it.
+[lints]
+incorrect_standard_library_use = "allow"

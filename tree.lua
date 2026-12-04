@@ -1,0 +1,158 @@
+-- Pure functions on split trees and Rex views. Nothing here calls Rex.
+
+---@alias rex_layouts.Direction "horizontal"|"vertical"
+
+---A pane ID, or a split of two trees.
+---@alias rex_layouts.Tree string|rex_layouts.Split
+
+---@class rex_layouts.Split
+---@field direction rex_layouts.Direction "horizontal" puts before on the left; "vertical" puts it on top.
+---@field ratio number The share of the space that before gets, between 0 and 1.
+---@field before rex_layouts.Tree
+---@field after rex_layouts.Tree
+
+---One session.move_block call.
+---@class rex_layouts.Move
+---@field block_id string
+---@field anchor_block_id string
+---@field direction rex_layouts.Direction
+---@field ratio number
+
+local M = {}
+
+---@param direction rex_layouts.Direction
+---@param ratio number
+---@param before rex_layouts.Tree
+---@param after rex_layouts.Tree
+---@return rex_layouts.Split
+function M.split(direction, ratio, before, after)
+  return { direction = direction, ratio = ratio, before = before, after = after }
+end
+
+---Lays out ids[i..j] in a row or column of equal sizes. Each split gives its
+---first pane 1/(panes left) of its space, so every pane gets the same share.
+---@param ids string[]
+---@param direction rex_layouts.Direction
+---@param i? integer first index, default 1
+---@param j? integer last index, default #ids
+---@return rex_layouts.Tree
+function M.even(ids, direction, i, j)
+  i, j = i or 1, j or #ids
+  if i == j then
+    return ids[i]
+  end
+  return M.split(direction, 1 / (j - i + 1), ids[i], M.even(ids, direction, i + 1, j))
+end
+
+---Lists a tree's panes in order: left to right, top to bottom.
+---@param tree rex_layouts.Tree?
+---@return string[]
+function M.panes(tree, out)
+  out = out or {}
+  if type(tree) == "string" then
+    out[#out + 1] = tree
+  elseif tree ~= nil then
+    M.panes(tree.before, out)
+    M.panes(tree.after, out)
+  end
+  return out
+end
+
+---True when two trees have the same splits, ignoring which pane is where.
+---Ratios within 0.02 count as equal, since Rex rounds them.
+---@param a rex_layouts.Tree?
+---@param b rex_layouts.Tree?
+---@return boolean
+function M.same_shape(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then
+    return type(a) == type(b)
+  end
+  return a.direction == b.direction
+    and math.abs(a.ratio - b.ratio) < 0.02
+    and M.same_shape(a.before, b.before)
+    and M.same_shape(a.after, b.after)
+end
+
+---@param tree rex_layouts.Tree
+---@return string
+function M.first_pane(tree)
+  if type(tree) == "string" then
+    return tree
+  end
+  return M.first_pane(tree.before)
+end
+
+---The moves that turn a tab's tree into target, in order.
+---
+---At each split, the first pane of the after side moves next to the first
+---pane of the before side, which by then holds the split's whole space.
+---Moving a pane closes the split it left, so the new tree grows in the first
+---pane's old place and replaces the old tree once every pane has moved.
+---@param target rex_layouts.Tree
+---@return rex_layouts.Move[]
+function M.plan(target, out)
+  out = out or {}
+  if type(target) == "table" then
+    out[#out + 1] = {
+      block_id = M.first_pane(target.after),
+      anchor_block_id = M.first_pane(target.before),
+      direction = target.direction,
+      ratio = target.ratio,
+    }
+    M.plan(target.before, out)
+    M.plan(target.after, out)
+  end
+  return out
+end
+
+---@param node table a layout node from session.view
+---@return rex_layouts.Tree
+local function convert(node)
+  if node.block_id ~= nil then
+    return node.block_id
+  end
+  local s = node.split
+  return M.split(s.direction, s.ratio, convert(s.before), convert(s.after))
+end
+
+---Converts a layer's layout from session.view into a tree. A layer with no
+---panes has no layout.
+---@param node table?
+---@return rex_layouts.Tree?
+function M.from_view(node)
+  return node and convert(node)
+end
+
+---Finds the window in a session.view that holds block_id, and the layer it
+---is in. Without a match, returns the active window and its tiled layer.
+---@param view table the result of session.view
+---@param block_id string?
+---@return table? layers the window's layers, tiled layer first
+---@return table? layer
+function M.find_layer(view, block_id)
+  local active
+  for _, window in ipairs(view.windows or {}) do
+    for _, layer in ipairs(window.layers or {}) do
+      for _, b in ipairs(layer.blocks or {}) do
+        if b.block_id == block_id then
+          return window.layers, layer
+        end
+      end
+    end
+    if window.window_id == view.active_window_id then
+      active = window.layers
+    end
+  end
+  if active then
+    return active, active[1]
+  end
+end
+
+---The last six hex digits of an ID, the short form Rex itself uses.
+---@param id string
+---@return string
+function M.short_id(id)
+  return (id:gsub("[^%x]", "")):sub(-6)
+end
+
+return M
