@@ -108,6 +108,39 @@ local function insert(n, anchor, new, direction, side, ratio)
   return n
 end
 
+-- Renames the leaves a and b to each other.
+local function swap(n, a, b)
+  if n == nil then
+    return
+  end
+  if n.block_id then
+    if n.block_id == a then
+      n.block_id = b
+    elseif n.block_id == b then
+      n.block_id = a
+    end
+    return
+  end
+  swap(n.split.before, a, b)
+  swap(n.split.after, a, b)
+end
+
+-- The innermost split in direction with a on its before side and b on its
+-- after side, the way session.resize_pane picks one.
+local function border(n, direction, a, b)
+  if n == nil or n.block_id then
+    return nil
+  end
+  local s = n.split
+  local inner = border(s.before, direction, a, b) or border(s.after, direction, a, b)
+  if inner then
+    return inner
+  end
+  if s.direction == direction and contains(s.before, a) and contains(s.after, b) then
+    return s
+  end
+end
+
 local function each_leaf(n, fn)
   if n == nil then
     return
@@ -256,6 +289,39 @@ function Fake:install()
         "new_split: no anchor"
       )
       return { block_ids = { id } }
+    end,
+    swap_blocks = function(a)
+      local _, err = fake:record("session.swap_blocks", a)
+      if err then
+        return nil, err
+      end
+      assert(a.block_id ~= a.other_block_id, "swap_blocks: block and other are the same")
+      for _, id in ipairs({ a.block_id, a.other_block_id }) do
+        local found = false
+        for _, layer in ipairs(fake.layers) do
+          found = found or contains(layer.layout, id)
+        end
+        assert(found, "swap_blocks: no pane " .. tostring(id))
+      end
+      for _, layer in ipairs(fake.layers) do
+        swap(layer.layout, a.block_id, a.other_block_id)
+      end
+      return {}
+    end,
+    resize_pane = function(a)
+      local _, err = fake:record("session.resize_pane", a)
+      if err then
+        return nil, err
+      end
+      assert(a.ratio > 0 and a.ratio < 1, "resize_pane: ratio out of range")
+      for _, layer in ipairs(fake.layers) do
+        local split = border(layer.layout, a.direction, a.before_block_id, a.after_block_id)
+        if split then
+          split.ratio = a.ratio
+          return {}
+        end
+      end
+      error("resize_pane: no such border")
     end,
     float_block = function(a)
       local _, err = fake:record("session.float_block", a)

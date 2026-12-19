@@ -41,6 +41,48 @@ return {
     end,
   },
 
+  -- Rows of panes, as close to square as the count allows; tmux calls this
+  -- tiled. Rows that can't be the same length differ by one pane, and the
+  -- longer ones come first: 3 panes are 2 over 1, and 7 are 3, 2, 2.
+  grid = {
+    title = "Grid",
+    build = function(ids)
+      local n = #ids
+      local cols = math.ceil(math.sqrt(n))
+      local rows = math.ceil(n / cols)
+      local short, extra = math.floor(n / rows), n % rows
+      local out, i = {}, 1
+      for r = 1, rows do
+        local len = short + (r <= extra and 1 or 0)
+        out[r] = tree.even(ids, "horizontal", i, i + len - 1)
+        i = i + len
+      end
+      return tree.even(out, "vertical")
+    end,
+  },
+
+  -- The first pane on the left half, and the rest in two stacks on the right
+  -- half, the first stack taking the extra pane; XMonad calls this ThreeCol.
+  -- XMonad's ThreeColMid puts the main pane in the middle instead, which
+  -- would take it out of reading order.
+  three_column = {
+    title = "Three Column",
+    build = function(ids)
+      local n = #ids
+      if n == 2 then
+        return tree.split("horizontal", 0.5, ids[1], ids[2])
+      end
+      local last = 1 + math.ceil((n - 1) / 2)
+      local stacks = tree.split(
+        "horizontal",
+        0.5,
+        tree.even(ids, "vertical", 2, last),
+        tree.even(ids, "vertical", last + 1, n)
+      )
+      return tree.split("horizontal", 0.5, ids[1], stacks)
+    end,
+  },
+
   even_horizontal = {
     title = "Even Horizontal",
     build = function(ids)

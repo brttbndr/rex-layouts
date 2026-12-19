@@ -48,6 +48,93 @@ for _, name in ipairs(names) do
   )
 end
 
+-- The helpers keep the splits and move panes, so these cases compare the
+-- tree's shape and the order of its panes.
+local function shape(t)
+  if type(t) == "string" then
+    return "*"
+  end
+  return ("%s%.2f(%s,%s)"):format(t.direction:sub(1, 1), t.ratio, shape(t.before), shape(t.after))
+end
+local function ids_of(list)
+  local out = {}
+  for i, id in ipairs(list) do
+    out[i] = tree.short_id(id)
+  end
+  return table.concat(out, ",")
+end
+local function at(id)
+  return { session_id = rex.session_id, block_id = id }
+end
+local function helper_case(name, want_order)
+  local got = tree.panes(tiled())
+  case(
+    name,
+    ids_of(got) == ids_of(want_order),
+    "got " .. ids_of(got) .. ", want " .. ids_of(want_order)
+  )
+end
+local function focused()
+  local view = rex.session.view({})
+  for _, window in ipairs(view.windows) do
+    if window.window_id == view.active_window_id then
+      return window.focused_block_id
+    end
+  end
+end
+local o = order
+
+layouts.apply(ctx, "main_vertical")
+local main_shape = shape(tiled())
+layouts.rotate(at(o[2]), 1)
+helper_case("rotate_next moves panes forward", { o[4], o[1], o[2], o[3] })
+case("rotate_next keeps the splits", shape(tiled()) == main_shape, shape(tiled()))
+layouts.rotate(at(o[2]), -1)
+helper_case("rotate_prev moves them back", o)
+
+layouts.swap(at(o[2]), 1)
+helper_case("swap_next swaps with the next pane", { o[1], o[3], o[2], o[4] })
+layouts.swap(at(o[2]), -1)
+helper_case("swap_prev swaps back", o)
+
+rex.session.focus_block({ block_id = o[3] })
+layouts.promote(at(o[3]))
+helper_case("promote moves the pane to the main place", { o[3], o[2], o[1], o[4] })
+case("promote keeps focus on the pane", focused() == o[3], tostring(focused()))
+layouts.promote(at(o[3]))
+helper_case("promote on the main pane swaps it with the next", { o[2], o[3], o[1], o[4] })
+case("promote focuses the new main pane", focused() == o[2], tostring(focused()))
+for i, id in ipairs(o) do
+  local now = tree.panes(tiled())
+  if now[i] ~= id then
+    rex.session.swap_blocks({ block_id = now[i], other_block_id = id })
+  end
+end
+helper_case("swaps restore the order", o)
+
+layouts.focus_main(at(o[4]))
+case("focus_main focuses the first pane", focused() == o[1], tostring(focused()))
+
+layouts.resize_main(at(o[1]), layouts.options.main_step)
+local grown = tiled()
+case("main_grow grows the main pane", math.abs(grown.ratio - 0.65) < 0.02, shape(grown))
+case(
+  "main_grow keeps the layout",
+  layouts.layout_of(grown) == "main_vertical",
+  tostring(layouts.layout_of(grown))
+)
+layouts.resize_main(at(o[1]), -layouts.options.main_step)
+case("main_shrink shrinks it back", math.abs(tiled().ratio - 0.6) < 0.02, shape(tiled()))
+
+layouts.balance(at(o[1]))
+local balanced = tiled()
+case(
+  "balance gives each pane a quarter",
+  shape(balanced) == shape(tree.balance(balanced)) and math.abs(balanced.ratio - 0.25) < 0.02,
+  shape(balanced)
+)
+helper_case("balance moves no pane", o)
+
 layouts.apply(ctx, "main_vertical")
 local before = show(tiled())
 zen.toggle({ session_id = rex.session_id, block_id = order[2] }, layouts.options.zen)

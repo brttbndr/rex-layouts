@@ -163,6 +163,96 @@ describe("tree", function()
     end)
   end)
 
+  describe("same_places", function()
+    it("compares splits and panes, not ratios", function()
+      local a = tree.split("horizontal", 0.5, "a", tree.split("vertical", 0.5, "b", "c"))
+      local b = tree.split("horizontal", 0.7, "a", tree.split("vertical", 0.2, "b", "c"))
+      assert.is_true(tree.same_places(a, b))
+      assert.is_false(tree.same_places(a, tree.split("horizontal", 0.5, "a", "b")))
+      assert.is_false(tree.same_places(a, tree.split("vertical", 0.5, "a", a.after)))
+      assert.is_false(
+        tree.same_places(
+          a,
+          tree.split("horizontal", 0.5, "a", tree.split("vertical", 0.5, "c", "b"))
+        )
+      )
+    end)
+  end)
+
+  describe("resizes", function()
+    it("resizes only the splits whose ratios differ", function()
+      local current = tree.split("horizontal", 0.5, "a", tree.split("vertical", 0.5, "b", "c"))
+      local target = tree.split("horizontal", 0.51, "a", tree.split("vertical", 0.25, "b", "c"))
+      assert.same({
+        { direction = "vertical", before_block_id = "b", after_block_id = "c", ratio = 0.25 },
+      }, tree.resizes(current, target))
+    end)
+
+    it("names each split by the first pane on each side", function()
+      local current = tree.split("vertical", 0.5, tree.split("horizontal", 0.5, "a", "b"), "c")
+      local target = tree.split("vertical", 0.7, current.before, "c")
+      assert.same({
+        { direction = "vertical", before_block_id = "a", after_block_id = "c", ratio = 0.7 },
+      }, tree.resizes(current, target))
+    end)
+  end)
+
+  describe("balance", function()
+    it("gives every pane the same area", function()
+      local lopsided = tree.split(
+        "horizontal",
+        0.8,
+        "p1",
+        tree.split("vertical", 0.1, tree.split("horizontal", 0.9, "p2", "p3"), "p4")
+      )
+      local balanced = tree.balance(lopsided)
+      assert.is_true(tree.same_places(lopsided, balanced))
+      for id, share in pairs(shares(balanced, 1)) do
+        assert.is_true(math.abs(share - 0.25) < 1e-9, id)
+      end
+    end)
+
+    it("leaves a single pane alone", function()
+      assert.equal("p1", tree.balance("p1"))
+    end)
+  end)
+
+  describe("rotation", function()
+    -- Plays the swaps on a list of places and returns who ends up where.
+    local function play(list, step)
+      local places = {}
+      for i, id in ipairs(list) do
+        places[i] = id
+      end
+      for _, pair in ipairs(tree.rotation(list, step)) do
+        local i, j = tree.index(places, pair[1]), tree.index(places, pair[2])
+        places[i], places[j] = places[j], places[i]
+      end
+      return places
+    end
+
+    it("moves every pane one place forward", function()
+      assert.same({ "p4", "p1", "p2", "p3" }, play(ids(4), 1))
+      assert.same({ "p2", "p1" }, play(ids(2), 1))
+    end)
+
+    it("moves every pane one place back", function()
+      assert.same({ "p2", "p3", "p4", "p1" }, play(ids(4), -1))
+    end)
+
+    it("makes n - 1 swaps, and none for one pane", function()
+      assert.equal(3, #tree.rotation(ids(4), 1))
+      assert.same({}, tree.rotation(ids(1), 1))
+      assert.same({}, tree.rotation(ids(1), -1))
+    end)
+  end)
+
+  it("finds a pane's index", function()
+    assert.equal(2, tree.index(ids(3), "p2"))
+    assert.is_nil(tree.index(ids(3), "p9"))
+    assert.is_nil(tree.index(ids(3), nil))
+  end)
+
   it("shortens IDs the way Rex does", function()
     assert.equal("1da5a2", tree.short_id("block:01a23e99-e705-7213-82d0-4093551da5a2"))
   end)

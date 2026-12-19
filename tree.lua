@@ -31,7 +31,8 @@ end
 
 ---Lays out ids[i..j] in a row or column of equal sizes. Each split gives its
 ---first pane 1/(panes left) of its space, so every pane gets the same share.
----@param ids string[]
+---ids can hold trees too, such as the rows of a grid.
+---@param ids rex_layouts.Tree[]
 ---@param direction rex_layouts.Direction
 ---@param i? integer first index, default 1
 ---@param j? integer last index, default #ids
@@ -58,8 +59,10 @@ function M.panes(tree, out)
   return out
 end
 
+---Ratios closer than this count as equal, since Rex rounds them.
+M.TOLERANCE = 0.02
+
 ---True when two trees have the same splits, ignoring which pane is where.
----Ratios within 0.02 count as equal, since Rex rounds them.
 ---@param a rex_layouts.Tree?
 ---@param b rex_layouts.Tree?
 ---@return boolean
@@ -68,9 +71,23 @@ function M.same_shape(a, b)
     return type(a) == type(b)
   end
   return a.direction == b.direction
-    and math.abs(a.ratio - b.ratio) < 0.02
+    and math.abs(a.ratio - b.ratio) < M.TOLERANCE
     and M.same_shape(a.before, b.before)
     and M.same_shape(a.after, b.after)
+end
+
+---True when two trees have the same splits and the same pane in each place,
+---whatever their ratios.
+---@param a rex_layouts.Tree?
+---@param b rex_layouts.Tree?
+---@return boolean
+function M.same_places(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then
+    return a == b
+  end
+  return a.direction == b.direction
+    and M.same_places(a.before, b.before)
+    and M.same_places(a.after, b.after)
 end
 
 ---@param tree rex_layouts.Tree
@@ -103,6 +120,86 @@ function M.plan(target, out)
     M.plan(target.after, out)
   end
   return out
+end
+
+---One session.resize_pane call. The two panes pick the split: Rex resizes
+---the innermost split in direction that has before_block_id on its before
+---side and after_block_id on its after side.
+---@class rex_layouts.Resize
+---@field direction rex_layouts.Direction
+---@field before_block_id string
+---@field after_block_id string
+---@field ratio number
+
+---The resizes that give a tree target's ratios. The two trees must have the
+---same places (see same_places). Splits already within TOLERANCE are left.
+---@param current rex_layouts.Tree
+---@param target rex_layouts.Tree
+---@return rex_layouts.Resize[]
+function M.resizes(current, target, out)
+  out = out or {}
+  if type(current) == "table" and type(target) == "table" then
+    if math.abs(current.ratio - target.ratio) >= M.TOLERANCE then
+      out[#out + 1] = {
+        direction = target.direction,
+        before_block_id = M.first_pane(target.before),
+        after_block_id = M.first_pane(target.after),
+        ratio = target.ratio,
+      }
+    end
+    M.resizes(current.before, target.before, out)
+    M.resizes(current.after, target.after, out)
+  end
+  return out
+end
+
+---A copy of the tree where every pane gets the same area: each split gives
+---its before side the before side's share of the split's panes. bspwm calls
+---this balancing.
+---@param tree rex_layouts.Tree
+---@return rex_layouts.Tree
+function M.balance(tree)
+  if type(tree) ~= "table" then
+    return tree
+  end
+  local before = #M.panes(tree.before)
+  local ratio = before / (before + #M.panes(tree.after))
+  return M.split(tree.direction, ratio, M.balance(tree.before), M.balance(tree.after))
+end
+
+---The swaps that move every pane step places along ids, wrapping around,
+---as pairs of pane IDs. step is 1 or -1. With step 1, ids[1] ends up where
+---ids[2] was and the last pane ends up where ids[1] was.
+---@param ids string[]
+---@param step 1|-1
+---@return string[][]
+function M.rotation(ids, step)
+  local out = {}
+  local n = #ids
+  if step > 0 then
+    -- The last pane swaps its way down to the first place.
+    for i = n - 1, 1, -1 do
+      out[#out + 1] = { ids[n], ids[i] }
+    end
+  else
+    -- The first pane swaps its way up to the last place.
+    for i = 2, n do
+      out[#out + 1] = { ids[1], ids[i] }
+    end
+  end
+  return out
+end
+
+---The index of id in ids, or nil.
+---@param ids string[]
+---@param id string?
+---@return integer?
+function M.index(ids, id)
+  for i, v in ipairs(ids) do
+    if v == id then
+      return i
+    end
+  end
 end
 
 ---@param node table a layout node from session.view
