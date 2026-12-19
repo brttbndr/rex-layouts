@@ -19,24 +19,75 @@ In `~/.config/rex/init.lua`:
 require("rex-layouts").setup({})
 
 rex.bind("alt+space", "layout_cycle")
+rex.bind("alt+shift+space", "layout_cycle_prev")
 rex.bind("alt+f", "layout_zen")
+rex.bind("alt+shift+enter", "layout_promote")
+rex.bind("alt+r", "layout_rotate_next")
+rex.bind("alt+shift+r", "layout_rotate_prev")
+rex.bind("alt+m", "layout_focus_main")
+rex.bind("alt+=", "layout_main_grow")
+rex.bind("alt+-", "layout_main_shrink")
+rex.bind("alt+b", "layout_balance")
 ```
+
+These keys are suggestions; check `rex keymap` for clashes with your own.
 
 Then run `rex config reload`. To update, `git pull` and reload.
 
 ## Actions
 
+All of them are in the command palette too, under Layout.
+
+### Layouts
+
 | Action | What it does |
 | --- | --- |
-| `layout_cycle` | Rearranges the tab as the next layout in `cycle` |
 | `layout_main_vertical` | First pane on the left, the rest stacked on the right |
 | `layout_main_horizontal` | First pane on top, the rest side by side below |
 | `layout_dwindle` | Each pane takes half of the space left: 1/2, 1/4, 1/8 … |
+| `layout_grid` | Rows of panes, as close to square as the count allows (tmux's `tiled`) |
+| `layout_three_column` | First pane on the left half, the rest in two stacks on the right half |
 | `layout_even_horizontal` | Side by side, equal widths |
 | `layout_even_vertical` | Stacked, equal heights |
-| `layout_zen` | Floats the pane over the tab, keeping its place; run it again to put it back |
+| `layout_cycle` | Rearranges the tab as the next layout in `cycle` |
+| `layout_cycle_prev` | Rearranges the tab as the previous layout in `cycle` |
 
-All of them are in the command palette too.
+When a tab already has a layout's splits and only the sizes differ, as after
+you drag a border, the layout action resizes the splits instead of moving
+panes.
+
+### Moving panes
+
+A tab's panes have an order: left to right, top to bottom. The first pane is
+the main pane. These actions move panes through the places of the current
+layout and keep its splits. Focus stays with the pane you were in.
+
+| Action | What it does | Elsewhere |
+| --- | --- | --- |
+| `layout_rotate_next` | Moves every pane one place forward; the last becomes the first | tmux `rotate-window` |
+| `layout_rotate_prev` | Moves every pane one place back; the first becomes the last | tmux `rotate-window -U` |
+| `layout_swap_next` | Swaps the pane with the next one, wrapping around | tmux `swap-pane -D`, XMonad `swapDown` |
+| `layout_swap_prev` | Swaps the pane with the previous one, wrapping around | tmux `swap-pane -U`, XMonad `swapUp` |
+| `layout_promote` | Swaps the pane with the main pane. On the main pane, swaps it with the second and focuses that | dwm `zoom`, XMonad `swapMaster` |
+| `layout_focus_main` | Focuses the main pane | XMonad `focusMaster` |
+
+### Sizes
+
+| Action | What it does | Elsewhere |
+| --- | --- | --- |
+| `layout_main_grow` | Gives the outermost split's first side `main_step` more of the tab | XMonad `Expand`, dwm `setmfact` |
+| `layout_main_shrink` | Gives it `main_step` less | XMonad `Shrink` |
+| `layout_balance` | Gives every pane the same area, keeping the splits | bspwm `node -B` |
+
+When the tab has a layout that `main_ratio` shapes, such as `main_vertical`,
+`layout_main_grow` and `layout_main_shrink` change `main_ratio` too, so the
+cycle keeps the new size. The change lasts until Rex reloads the config.
+
+### Zen
+
+| Action | What it does |
+| --- | --- |
+| `layout_zen` | Floats the pane over the tab, keeping its place; run it again to put it back |
 
 ## Options
 
@@ -46,6 +97,7 @@ These are the defaults:
 require("rex-layouts").setup({
   cycle = { "main_vertical", "dwindle", "even_horizontal" },
   main_ratio = 0.6, -- the main pane's share in the main_* layouts
+  main_step = 0.05, -- how much layout_main_grow and layout_main_shrink change it
   zen = {
     bounds = { 0.05, 0.03, 0.9, 0.94 }, -- x, y, w, h as fractions of the tab
     hint = "run Zen Pane again to put it back", -- name your key here
@@ -84,7 +136,14 @@ layouts.setup({
 })
 ```
 
-Each layout gets a `layout_<name>` action.
+Each layout gets a `layout_<name>` action. A layout can't use a name that a
+helper action has, such as `balance` or `promote`.
+
+Rex has no tabbed or stacked containers, so there's no monocle or deck
+layout; Rex's own zoom (`rex zoom`) fills the tab with one pane. Layouts that
+put the main pane in the middle or on the right, like XMonad's ThreeColMid or
+tmux's `main-vertical-mirrored`, aren't built in: they would take the main
+pane out of reading order, so cycling to another layout would shuffle panes.
 
 ## Development
 

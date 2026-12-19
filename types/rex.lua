@@ -21,6 +21,8 @@
 ---@field new_split fun(args: table): table?, string?
 ---@field float_block fun(args: table): table?, string?
 ---@field focus_block fun(args: table): table?, string?
+---@field swap_blocks fun(args: table): table?, string?
+---@field resize_pane fun(args: table): table?, string?
 ---@field [string] fun(args: table): table?, string?
 
 ---@class rex.Block
