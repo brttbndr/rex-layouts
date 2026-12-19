@@ -20,17 +20,23 @@ require("rex-layouts").setup({})
 
 rex.bind("alt+space", "layout_cycle")
 rex.bind("alt+shift+space", "layout_cycle_prev")
-rex.bind("alt+f", "layout_zen")
+rex.bind("alt+z", "layout_zen")
 rex.bind("alt+shift+enter", "layout_promote")
-rex.bind("alt+r", "layout_rotate_next")
-rex.bind("alt+shift+r", "layout_rotate_prev")
-rex.bind("alt+m", "layout_focus_main")
-rex.bind("alt+=", "layout_main_grow")
-rex.bind("alt+-", "layout_main_shrink")
-rex.bind("alt+b", "layout_balance")
+-- The rest use tmux's prefix, ctrl+a here, and tmux's keys where tmux has
+-- one: prefix ctrl+o rotate-window, prefix { and } swap-pane.
+rex.bind("ctrl+a>ctrl+o", "layout_rotate_next")
+rex.bind("ctrl+a>alt+o", "layout_rotate_prev")
+rex.bind("ctrl+a>shift+]", "layout_swap_next")
+rex.bind("ctrl+a>shift+[", "layout_swap_prev")
+rex.bind("ctrl+a>m", "layout_focus_main")
+rex.bind("ctrl+a>shift+.", "layout_main_grow")
+rex.bind("ctrl+a>shift+,", "layout_main_shrink")
+rex.bind("ctrl+a>b", "layout_balance")
 ```
 
-These keys are suggestions; check `rex keymap` for clashes with your own.
+These keys are suggestions. Most alt keys already do something at a shell
+prompt, such as alt+b and alt+f for word motion, so the rarer actions sit
+behind a prefix. Check `rex keymap` for clashes with your own bindings.
 
 Then run `rex config reload`. To update, `git pull` and reload.
 
